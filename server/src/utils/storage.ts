@@ -109,6 +109,19 @@ function createStorageResponse(object: R2ObjectBody | R2Object, body?: BodyInit 
     headers.set("Last-Modified", object.uploaded.toUTCString());
   }
 
+  // 存储 key 是内容寻址的（上传时按文件内容的 SHA-1 命名），内容一变 key 就变，
+  // 所以可以放心让浏览器长期且 immutable 地缓存 —— 不会出现「换了图但还看到旧图」。
+  // 缺这一条时每次进文章页都要回源，图片多的页面首屏被拖慢。
+  if (!headers.has("Cache-Control")) {
+    headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  }
+
+  // 图片会被跨域引用（canvas 处理、编辑器预览、第三方客户端），缺 CORS 头时这些
+  // 读取会被浏览器直接拦掉。对象本身是公开可访问的，放开 CORS 不扩大暴露面。
+  if (!headers.has("Access-Control-Allow-Origin")) {
+    headers.set("Access-Control-Allow-Origin", "*");
+  }
+
   return new Response(body ?? null, {
     status: 200,
     headers,

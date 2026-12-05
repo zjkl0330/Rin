@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'bun:test';
 import {
   deleteStorageObjectAtKey,
+  getStorageObject,
   getStoragePublicUrl,
   isObjectStorageConfigured,
   resolveStorageTarget,
@@ -282,5 +283,42 @@ describe('isObjectStorageConfigured', () => {
 
       expect(isObjectStorageConfigured(envWith(partial))).toBe(false);
     }
+  });
+});
+
+describe('getStorageObject > 响应头', () => {
+  /**
+   * 存储 key 是内容寻址的（`<sha1>.<ext>`，见 services/storage.ts 上传逻辑），
+   * 内容一变 key 就变，因此 immutable 缓存不会返回旧图；而图片常被跨域引用
+   * （canvas / 编辑器预览），缺 CORS 头会让这些读取直接失败。
+   */
+  function fakeR2Object(): R2ObjectBody {
+    return {
+      writeHttpMetadata: (headers: Headers) => {
+        headers.set('Content-Type', 'image/png');
+      },
+      httpEtag: '"deadbeef"',
+      size: 1234,
+      uploaded: new Date('2026-01-01T00:00:00Z'),
+      body: null,
+    } as unknown as R2ObjectBody;
+  }
+
+  it('默认带上 immutable 缓存与跨域头，且不覆盖对象自带的元数据', async () => {
+    const env = envWith({
+      R2_BUCKET: {
+        get: async () => fakeR2Object(),
+      } as unknown as R2Bucket,
+    });
+
+    const res = await getStorageObject(env, 'abc123.png');
+    expect(res).not.toBeNull();
+
+    // 内容寻址 → 可以长期且 immutable
+    expect(res!.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
+    expect(res!.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    // 对象自带的头不能被吃掉
+    expect(res!.headers.get('Content-Type')).toBe('image/png');
+    expect(res!.headers.get('ETag')).toBe('"deadbeef"');
   });
 });
