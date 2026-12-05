@@ -65,4 +65,31 @@ describe("resolveBacklinks", () => {
         const bl = await resolveBacklinks(db as any, 1, {});
         expect(bl).toEqual([]);
     });
+
+    // 回归：D1/SQLite 的 LIKE 模式超过约 44 字节会抛
+    // "LIKE or GLOB pattern too complex"，中文长标题正好会撞上。
+    it("handles long CJK titles without blowing the LIKE pattern limit", async () => {
+        const longTitle = "Rin - 全栈 Cloudflare 的个人博客项目";
+        const now = Date.now();
+        await db.insert(feeds).values([
+            { id: 10, title: longTitle, content: "body", uid: 1, createdAt: new Date(now), updatedAt: new Date(now), listed: 1, draft: 0 },
+            { id: 11, title: "pointer", content: `see [[${longTitle}]] here`, uid: 1, createdAt: new Date(now), updatedAt: new Date(now), listed: 1, draft: 0 },
+            { id: 12, title: "prefix-only", content: `see [[${longTitle.slice(0, 6)}]] nope`, uid: 1, createdAt: new Date(now), updatedAt: new Date(now), listed: 1, draft: 0 },
+        ]);
+        const bl = await resolveBacklinks(db as any, 10, { title: longTitle });
+        // 只有真正包含完整 [[标题]] 的那篇算反链
+        expect(bl.map((b) => b.id)).toEqual([11]);
+    });
+
+    it("keeps short-identifier matches working alongside long ones", async () => {
+        const longTitle = "一个非常非常长的中文标题用来触发模式长度限制";
+        const now = Date.now();
+        await db.insert(feeds).values([
+            { id: 20, title: longTitle, alias: "bee", content: "body", uid: 1, createdAt: new Date(now), updatedAt: new Date(now), listed: 1, draft: 0 },
+            { id: 21, title: "p1", content: `[[${longTitle}]]`, uid: 1, createdAt: new Date(now), updatedAt: new Date(now), listed: 1, draft: 0 },
+            { id: 22, title: "p2", content: "links to [[bee]]", uid: 1, createdAt: new Date(now), updatedAt: new Date(now), listed: 1, draft: 0 },
+        ]);
+        const bl = await resolveBacklinks(db as any, 20, { title: longTitle, alias: "bee" });
+        expect(bl.map((b) => b.id).sort()).toEqual([21, 22]);
+    });
 });
