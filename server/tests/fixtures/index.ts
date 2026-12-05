@@ -7,6 +7,8 @@ import { eq } from 'drizzle-orm';
 import * as schema from '../../src/db/schema';
 import type { Variables, JWTUtils, OAuth2Utils, CacheImpl } from '../../src/core/hono-types';
 import { profileAsync } from '../../src/core/server-timing';
+import { registerErrorHandlers } from '../../src/core/error-response';
+import type { RinApp } from '../../src/core/app-types';
 import { users } from '../../src/db/schema';
 
 /**
@@ -426,6 +428,13 @@ export async function setupTestApp(
 
     // Mount service
     app.route('/', serviceFactory());
+
+    // 生产环境由 createHonoApp 挂 registerErrorHandlers，抛出的 AppError（如
+    // RateLimitError）会转成对应状态码。夹具此前漏了这一步，导致子 app 抛错在
+    // 测试里退化成纯文本 500 —— 测试看到的状态码与线上不一致。
+    // RinApp 的 Bindings 用的是 hono 的 Env，夹具用的是项目全局 Env，名义冲突但
+    // 运行时同一套绑定，这里显式转换。
+    registerErrorHandlers(app as unknown as RinApp);
 
     return { db, sqlite, env, app, cache, serverConfig, clientConfig };
 }

@@ -15,6 +15,8 @@ import { extractImageWithMetadata } from "../utils/image";
 import { containsLikePattern } from "../utils/like";
 import { stripMarkdown } from "../utils/markdown";
 import { parsePagination, toPage } from "../utils/pagination";
+import { consumeRateLimit } from "../utils/rate-limit";
+import { getClientIP } from "../utils/request";
 import { decodePathParam } from "../utils/path";
 import { recordVisit } from "../utils/visit-stats";
 import { syncFeedAISummaryQueueState } from "./feed-ai-summary";
@@ -22,6 +24,11 @@ import { bindTagToPost } from "./tag";
 import { clearFeedCache } from "./clear-feed-cache";
 export { clearFeedCache } from "./clear-feed-cache";
 import { GitHubClient, getGitHubSettings, getStorageHosts, getSyncedMediaKeys, getMirroredImageKeys } from "./github";
+import { RateLimitError } from "../errors";
+
+// 点赞限流：正常读者一分钟点不到 60 次，这个阈值只挡脚本刷量
+const LIKE_RATE_LIMIT = 60;
+const LIKE_RATE_WINDOW_SECONDS = 60;
 
 /**
  * 加载文章时，把已入库的媒体（站内存储 + 已镜像外链图片）链接重写为 CDN 地址。
@@ -527,6 +534,19 @@ export function FeedService(): Hono<{
         const id_num = parseInt(c.req.param('id'));
         if (!Number.isInteger(id_num) || id_num <= 0) {
             return c.text('Invalid id', 400);
+        }
+
+        // 点赞是匿名的公开写接口。没有限流时脚本可以无限 POST —— 每次都是一次
+        // D1 写加一次缓存失效，既浪费配额，也让 likes 这个数字失去意义。
+        // 正常读者一分钟点不到 60 次，所以这个阈值只挡刷子。
+        const throttle = await consumeRateLimit(db, {
+            scope: 'feed_like',
+            identifier: getClientIP(c),
+            limit: LIKE_RATE_LIMIT,
+            windowSeconds: LIKE_RATE_WINDOW_SECONDS,
+        });
+        if (!throttle.allowed) {
+            throw new RateLimitError('Too many likes, please slow down');
         }
 
         const feed = await profileAsync(c, 'feed_like_lookup', () => db.query.feeds.findFirst({

@@ -823,6 +823,28 @@ describe('FeedService', () => {
             expect(bad.status).toBe(400);
         });
 
+        it('throttles like flooding from the same client', async () => {
+            // 点赞是匿名的公开写接口，原先没有任何限流：脚本可以无限 POST，
+            // 每次都是一次 D1 写 + 一次缓存失效，点赞数也就失去意义。
+            const feedId = await createFeed('Flood Like Feed');
+            sqlite.exec('DELETE FROM rate_limits');
+
+            let limited = 0;
+            let allowed = 0;
+            for (let i = 0; i < 70; i += 1) {
+                const res = await app.request(`/like/${feedId}`, { method: 'POST' }, env);
+                if (res.status === 429) limited += 1;
+                else if (res.status === 200) allowed += 1;
+            }
+
+            expect(allowed).toBe(60);
+            expect(limited).toBe(10);
+
+            // 限流期间不应继续累加计数
+            const row = sqlite.prepare('SELECT likes FROM feeds WHERE id = ?').get(feedId) as any;
+            expect(row.likes).toBe(60);
+        });
+
         it('rejects likes on drafts', async () => {
             const draftId = await createFeed('Draft Like Feed', true);
             const res = await app.request(`/like/${draftId}`, { method: 'POST' }, env);
