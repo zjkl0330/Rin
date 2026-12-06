@@ -41,12 +41,19 @@ function renderShell() {
 }
 
 describe("sidebar 布局 renderRouteShell（双侧边栏壳）", () => {
-  it("渲染右侧栏 aside：ProfileCard + 标签 + TOC 传送槽", async () => {
+  it("渲染左右两个 aside：左侧目录槽 + 右侧站点侧栏", async () => {
     const { container } = renderShell();
 
-    const aside = container.querySelector("aside");
-    expect(aside).toBeTruthy();
-    expect(aside?.className).toContain("w-72");
+    // 宽屏时目录独占左栏（SidebarTocPortal 依赖 #rin-left-toc-slot）
+    const leftAside = container.querySelector("aside#rin-left-toc-slot");
+    expect(leftAside).toBeTruthy();
+    expect(leftAside?.className).toContain("w-52");
+    expect(leftAside?.className).toContain("xl:block");
+
+    // 右侧栏保留站点信息与标签，窄屏时目录也回退到这里
+    const rightAside = container.querySelector("aside:not(#rin-left-toc-slot)");
+    expect(rightAside).toBeTruthy();
+    expect(rightAside?.className).toContain("w-72");
 
     // TOC 传送槽位存在（SidebarTocPortal 依赖 #rin-sidebar-slot）
     expect(document.getElementById("rin-sidebar-slot")).toBeTruthy();

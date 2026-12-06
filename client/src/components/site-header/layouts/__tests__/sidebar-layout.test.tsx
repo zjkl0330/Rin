@@ -42,7 +42,12 @@ describe("sidebarLayoutDefinition.renderRouteShell", () => {
         expect(screen.queryByText("rendered-content")).toBeNull();
         // 页面自带的 wauto 收窄类被覆盖为满宽
         expect(main!.className).toContain("[&_.wauto]:w-full");
-        expect(container.querySelector("aside")?.querySelector('[data-testid="site-sidebar"]')).toBeTruthy();
+        // 站点侧栏固定在右栏；左栏是宽屏时的目录槽，不应包含侧栏内容
+        const rightAside = container.querySelector("aside:not(#rin-left-toc-slot)");
+        expect(rightAside?.querySelector('[data-testid="site-sidebar"]')).toBeTruthy();
+        const leftAside = container.querySelector("aside#rin-left-toc-slot");
+        expect(leftAside).not.toBeNull();
+        expect(leftAside?.querySelector('[data-testid="site-sidebar"]')).toBeNull();
         expect(screen.getByTestId("header")).toBeTruthy();
         expect(screen.getByTestId("footer")).toBeTruthy();
     });

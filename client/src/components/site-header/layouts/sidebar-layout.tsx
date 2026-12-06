@@ -40,7 +40,15 @@ export const sidebarLayoutDefinition: HeaderLayoutDefinition = {
     return (
       <div className="flex min-h-screen flex-col">
         {header}
-        <div className="mx-auto flex w-full max-w-6xl flex-1 items-start gap-6 px-4 py-4 sm:px-6 lg:px-10">
+        <div className="mx-auto flex w-full max-w-6xl flex-1 items-start gap-6 px-4 py-4 sm:px-6 lg:px-10 xl:max-w-7xl">
+          {/* 文章目录在宽屏时独占左栏，离正文更近；窄屏由 SidebarTocPortal
+              回退到右侧栏末尾，避免平板用户丢失目录。
+              左栏 208px + 右栏 288px + 两处 24px 间距 = 544px，容器同步放宽到
+              max-w-7xl，正文仍有约 656px，不会挤成一条。 */}
+          <aside
+            id="rin-left-toc-slot"
+            className="sticky top-24 hidden w-52 shrink-0 xl:block"
+          />
           {/* 页面自己已经有一层 <main>，这里再用 main 会嵌套出两个主地标 */}
           <div className="min-w-0 flex-1 [&_.wauto]:w-full">{rawContent ?? content}</div>
           {/* 浏览器「电脑版」通常把布局视口固定成 980px，比 Tailwind lg(1024) 差 44px，
